@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CineVault • React Movie App</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Space+Grotesk:wght@500;600&amp;display=swap');
+        
+        :root {
+            --font-sans: 'Inter', system_ui, sans-serif;
+            --font-display: 'Space Grotesk', 'Inter', sans-serif;
+        }
+        
+        body {
+            font-family: var(--font-sans);
+        }
+        
+        .font-display {
+            font-family: var(--font-display);
+        }
+
+        .movie-card {
+            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        
+        .movie-card:hover {
+            transform: translateY(-8px);
+        }
+
+        .section-header {
+            font-family: var(--font-display);
+            letter-spacing: -0.025em;
+        }
+
+        .glass {
+            background: rgba(255,255,255,0.08);
+            backdrop-filter: blur(16px);
+        }
+
+        .movie-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+            gap: 1.5rem;
+        }
+
+        .star {
+            color: #fbbf24;
+        }
+
+        .custom-range {
+            accent-color: #3b82f6;
+        }
+
+        .modal {
+            animation: modalPop 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+
+        @keyframes modalPop {
+            from {
+                opacity: 0;
+                transform: scale(0.8) translateY(40px);
+            }
+            to {
+                opacity: 1;
+                transform: scale(1) translateY(0);
+            }
+        }
+
+        .line-clamp-3 {
+            display: -webkit-box;
+            -webkit-line-clamp: 3;
+            line-clamp: 3;                    /* ← Fixed: Added standard property */
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+        }
+    </style>
+</head>
+<body class="bg-slate-950 text-white">
+    <div id="root"></div>
+
+    <script>
+        // Tailwind configuration
+        function initTailwind() {
+            document.documentElement.style.setProperty('--accent', '#3b82f6');
+        }
+
+        const { useState } = React;
+        const e = React.createElement;
+
+        // ==================== MOVIE CARD COMPONENT ====================
+        function MovieCard({ movie }) {
+            return e('div', {
+                className: 'movie-card bg-white rounded-3xl overflow-hidden shadow-xl shadow-black/40 group border border-white/10'
+            },
+                // Poster
+                e('div', { className: 'relative overflow-hidden' },
+                    e('img', {
+                        src: movie.posterURL || 'https://picsum.photos/id/1015/300/400',
+                        alt: movie.title,
+                        className: 'w-full aspect-[4/3] object-cover group-hover:scale-110 transition-transform duration-700',
+                        onError: (ev) => { ev.target.src = 'https://picsum.photos/id/1015/300/400'; }
+                    }),
+                    // Rating badge
+                    e('div', {
+                        className: 'absolute top-4 right-4 bg-black/80 backdrop-blur-md text-white px-3.5 py-1 rounded-2xl flex items-center gap-1.5 shadow-lg'
+                    },
+                        e('span', { className: 'text-yellow-400 text-lg' }, '★'),
+                        e('span', { className: 'font-bold text-sm tracking-tighter' }, movie.rating.toFixed(1))
+                    )
+                ),
+                
+                // Content
+                e('div', { className: 'p-6' },
+                    e('div', { className: 'flex items-start justify-between gap-3 mb-3' },
+                        e('h3', { 
+                            className: 'font-bold text-2xl leading-tight tracking-tight text-gray-900 line-clamp-2 flex-1' 
+                        }, movie.title),
+                    ),
+                    
+                    e('p', { 
+                        className: 'text-gray-600 text-[15px] leading-relaxed line-clamp-3 mb-5 min-h-[72px]' 
+                    }, movie.description),
+                    
+                    // Footer
+                    e('div', { className: 'flex items-center justify-between pt-4 border-t border-gray-100' },
+                        e('div', { className: 'flex items-center gap-2' },
+                            e('div', { className: 'w-2.5 h-2.5 bg-emerald-500 rounded-full animate-pulse' }),
+                            e('span', { className: 'text-xs font-medium text-emerald-600 tracking-wider' }, 'IN COLLECTION')
+                        ),
+                        e('div', { className: 'text-right' },
+                            e('div', { className: 'text-[10px] text-gray-500 font-medium tracking-widest' }, 'RATING'),
+                            e('div', { className: 'font-mono text-lg font-bold text-yellow-500 -mt-0.5' }, 
+                                `${movie.rating}/10`
+                            )
+                        )
+                    )
+                )
+            );
+        }
+
+        // ==================== MOVIE LIST COMPONENT ====================
+        function MovieList({ movies }) {
+            if (movies.length === 0) {
+                return e('div', { 
+                    className: 'col-span-full flex flex-col items-center justify-center py-20 px-6 text-center' 
+                },
+                    e('div', { className: 'w-20 h-20 bg-white/5 rounded-full flex items-center justify-center mb-6' },
+                        e('span', { className: 'text-6xl opacity-40' }, '🎬')
+                    ),
+                    e('h4', { className: 'text-2xl font-semibold mb-2 tracking-tight' }, 'No movies found'),
+                    e('p', { className: 'max-w-xs text-white/60' }, 
+                        'Try broadening your search or lowering the minimum rating filter.'
+                    )
+                );
+            }
+
+            return e('div', {
+                className: 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-6'
+            },
+                movies.map(movie => 
+                    e(MovieCard, { 
+                        key: movie.id, 
+                        movie: movie 
+                    })
+                )
+            );
+        }
+
+        // ==================== FILTER COMPONENT ====================
+        function Filter({ searchTerm, setSearchTerm, minRating, setMinRating }) {
+            return e('div', { 
+                className: 'glass border border-white/10 p-6 rounded-3xl mb-8 shadow-xl' 
+            },
+                e('div', { className: 'flex flex-col lg:flex-row gap-5' },
+                    
+                    // Title Search
+                    e('div', { className: 'flex-1' },
+                        e('label', { 
+                            className: 'block text-xs font-semibold tracking-[1px] text-white/60 mb-2 px-1' 
+                        }, 'SEARCH BY TITLE'),
+                        e('div', { className: 'relative group' },
+                            e('div', { 
+                                className: 'absolute left-5 top-4 text-white/40 group-focus-within:text-blue-400 transition-colors' 
+                            }, '🔍'),
+                            e('input', {
+                                type: 'text',
+                                value: searchTerm,
+                                onChange: (ev) => setSearchTerm(ev.target.value),
+                                placeholder: 'Search movies...',
+                                className: 'w-full bg-white/5 border border-white/20 focus:border-blue-500 pl-12 py-3.5 text-lg rounded-2xl placeholder:text-white/40 focus:outline-none focus:ring-1 focus:ring-blue-500/50 transition-all'
+                            })
+                        )
+                    ),
+                    
+                    // Rating Filter
+                    e('div', { className: 'lg:w-80' },
+                        e('div', { className: 'flex items-center justify-between mb-2 px-1' },
+                            e('label', { 
+                                className: 'text-xs font-semibold tracking-[1px] text-white/60' 
+                            }, 'MINIMUM RATING'),
+                            e('div', { 
+                                className: 'font-mono text-sm font-bold px-3 py-0.5 bg-white/10 rounded-xl tabular-nums' 
+                            }, minRating.toFixed(1))
+                        ),
+                        e('div', { className: 'px-1 flex items-center gap-4' },
+                            e('input', {
+                                type: 'range',
+                                min: 0,
+                                max: 10,
+                                step: 0.1,
+                                value: minRating,
+                                onChange: (ev) => setMinRating(parseFloat(ev.target.value)),
+                                className: 'custom-range flex-1 accent-blue-500'
+                            }),
+                            e('div', { className: 'flex items-center gap-1 text-xs text-white/60 font-mono w-[52px] justify-end' },
+                                e('span', {}, '0'),
+                                e('span', { className: 'text-white/30' }, '—'),
+                                e('span', {}, '10')
+                            )
+                        )
+                    )
+                )
+            );
+        }
+
+        // ==================== ADD MOVIE MODAL ====================
+        function AddMovieModal({ isOpen, onClose, onAddMovie }) {
+            const [formData, setFormData] = React.useState({
+                title: '',
+                description: '',
+                posterURL: '',
+                rating: 7.5
+            });
+
+            if (!isOpen) return null;
+
+            const handleInputChange = (field, value) => {
+                setFormData(prev => ({
+                    ...prev,
+                    [field]: value
+                }));
+            };
+
+            const handleSubmit = (ev) => {
+                ev.preventDefault();
+                
+                if (!formData.title.trim() || !formData.description.trim() || !formData.posterURL.trim()) {
+                    alert('Please fill in all fields (title, description, and poster URL)');
+                    return;
+                }
+
+                const newMovie = {
+                    id: Date.now(),
+                    title: formData.title.trim(),
+                    description: formData.description.trim(),
+                    posterURL: formData.posterURL.trim(),
+                    rating: parseFloat(formData.rating)
+                };
+
+                onAddMovie(newMovie);
+                
+                // Reset form
+                setFormData({
+                    title: '',
+                    description: '',
+                    posterURL: '',
+                    rating: 7.5
+                });
+                
+                onClose();
+            };
+
+            const handleClose = () => {
+                setFormData({
+                    title: '',
+                    description: '',
+                    posterURL: '',
+                    rating: 7.5
+                });
+                onClose();
+            };
+
+            return e('div', {
+                className: 'fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-[100] p-4',
+                onClick: handleClose
+            },
+                e('div', {
+                    className: 'modal bg-white text-gray-900 w-full max-w-[440px] rounded-3xl overflow-hidden shadow-2xl',
+                    onClick: (ev) => ev.stopPropagation()
+                },
+                    // Header
+                    e('div', { className: 'px-8 pt-8 pb-4 bg-gradient-to-r from-slate-900 to-gray-900 text-white' },
+                        e('div', { className: 'flex justify-between items-start' },
+                            e('div', {},
+                                e('div', { className: 'uppercase tracking-[3px] text-xs font-semibold text-white/60 mb-1' }, 'NEW ENTRY'),
+                                e('h2', { className: 'text-3xl font-bold tracking-tighter' }, 'Add to Collection')
+                            ),
+                            e('button', {
+                                onClick: handleClose,
+                                className: 'text-white/60 hover:text-white text-3xl leading-none mt-1 transition-colors'
+                            }, '×')
+                        )
+                    ),
+                    
+                    // Form
+                    e('form', { 
+                        onSubmit: handleSubmit,
+                        className: 'p-8 space-y-6' 
+                    },
+                        // Title
+                        e('div', {},
+                            e('label', { className: 'text-xs font-bold tracking-widest text-gray-500 block mb-1.5' }, 'MOVIE TITLE'),
+                            e('input', {
+                                type: 'text',
+                                value: formData.title,
+                                onChange: (ev) => handleInputChange('title', ev.target.value),
+                                placeholder: 'Dune: Messiah',
+                                className: 'w-full border-2 border-gray-200 focus:border-blue-600 rounded-2xl px-5 py-[14px] text-lg placeholder:text-gray-400 focus:outline-none transition-all',
+                                required: true
+                            })
+                        ),
+                        
+                        // Description
+                        e('div', {},
+                            e('label', { className: 'text-xs font-bold tracking-widest text-gray-500 block mb-1.5' }, 'DESCRIPTION'),
+                            e('textarea', {
+                                value: formData.description,
+                                onChange: (ev) => handleInputChange('description', ev.target.value),
+                                placeholder: 'A young man must travel through time to prevent a catastrophic future...',
+                                rows: 3,
+                                className: 'w-full border-2 border-gray-200 focus:border-blue-600 rounded-2xl px-5 py-4 text-[15px] placeholder:text-gray-400 focus:outline-none resize-y transition-all',
+                                required: true
+                            })
+                        ),
+                        
+                        // Poster URL
+                        e('div', {},
+                            e('label', { className: 'text-xs font-bold tracking-widest text-gray-500 block mb-1.5' }, 'POSTER IMAGE URL'),
+                            e('input', {
+                                type: 'url',
+                                value: formData.posterURL,
+                                onChange: (ev) => handleInputChange('posterURL', ev.target.value),
+                                placeholder: 'https://picsum.photos/id/1018/300/400',
+                                className: 'w-full border-2 border-gray-200 focus:border-blue-600 rounded-2xl px-5 py-[14px] text-sm placeholder:text-gray-400 focus:outline-none transition-all',
+                                required: true
+                            }),
+                            e('p', { className: 'text-[10px] text-gray-400 mt-1.5 px-1' }, 
+                                'Tip: Use https://picsum.photos/id/{number}/300/400'
+                            )
+                        ),
+                        
+                        // Rating
+                        e('div', {},
+                            e('div', { className: 'flex justify-between items-baseline mb-1.5 px-1' },
+                                e('label', { className: 'text-xs font-bold tracking-widest text-gray-500' }, 'YOUR RATING'),
+                                e('div', { className: 'font-mono text-3xl font-bold text-yellow-500 tabular-nums' }, 
+                                    parseFloat(formData.rating).toFixed(1)
+                                )
+                            ),
+                            e('input', {
+                                type: 'range',
+                                min: 0,
+                                max: 10,
+                                step: 0.1,
+                                value: formData.rating,
+                                onChange: (ev) => handleInputChange('rating', parseFloat(ev.target.value)),
+                                className: 'custom-range w-full accent-yellow-500'
+                            }),
+                            e('div', { className: 'flex justify-between text-[10px] text-gray-400 px-1 mt-0.5' },
+                                e('span', {}, '0'),
+                                e('span', {}, '10')
+                            )
+                        ),
+                        
+                        // Buttons
+                        e('div', { className: 'flex gap-3 pt-4' },
+                            e('button', {
+                                type: 'button',
+                                onClick: handleClose,
+                                className: 'flex-1 py-4 text-sm font-semibold border-2 border-gray-200 hover:bg-gray-50 active:bg-gray-100 rounded-2xl transition-all'
+                            }, 'CANCEL'),
+                            
+                            e('button', {
+                                type: 'submit',
+                                className: 'flex-1 py-4 bg-gradient-to-r from-blue-600 to-indigo-600 hover:brightness-105 active:brightness-95 text-white font-semibold text-sm tracking-wider rounded-2xl transition-all shadow-lg shadow-blue-500/30'
+                            }, 'ADD TO VAULT')
+                        )
+                    )
+                )
+            );
+        }
+
+        // ==================== MAIN APP COMPONENT ====================
+        function App() {
+            const [movies, setMovies] = React.useState([
+                {
+                    id: 1,
+                    title: "Inception",
+                    description: "A thief who steals corporate secrets through the use of dream-sharing technology is given the inverse task of planting an idea into the mind of a C.E.O.",
+                    posterURL: "https://picsum.photos/id/1015/300/400",
+                    rating: 8.8
+                },
+                {
+                    id: 2,
+                    title: "The Matrix",
+                    description: "A computer hacker learns from mysterious rebels about the true nature of his reality and his role in the war against its controllers.",
+                    posterURL: "https://picsum.photos/id/102/300/400",
+                    rating: 8.7
+                },
+                {
+                    id: 3,
+                    title: "Interstellar",
+                    description: "A team of explorers travel through a wormhole in space in an attempt to ensure humanity's survival as Earth becomes uninhabitable.",
+                    posterURL: "https://picsum.photos/id/1033/300/400",
+                    rating: 8.6
+                },
+                {
+                    id: 4,
+                    title: "The Dark Knight",
+                    description: "When the menace known as the Joker wreaks havoc and chaos on the people of Gotham, Batman must accept one of the greatest psychological and physical tests of his ability to fight injustice.",
+                    posterURL: "https://picsum.photos/id/106/300/400",
+                    rating: 9.0
+                },
+                {
+                    id: 5,
+                    title: "Parasite",
+                    description: "Greed and class discrimination threaten the newly formed symbiotic relationship between the wealthy Park family and the destitute Kim clan.",
+                    posterURL: "https://picsum.photos/id/1074/300/400",
+                    rating: 8.5
+                },
+                {
+                    id: 6,
+                    title: "Dune: Part Two",
+                    description: "Paul Atreides unites Chani and the Fremen while seeking revenge for his father's death and a better future for his people.",
+                    posterURL: "https://picsum.photos/id/1018/300/400",
+                    rating: 8.9
+                }
+            ]);
+
+            const [searchTerm, setSearchTerm] = React.useState('');
+            const [minRating, setMinRating] = React.useState(0);
+            const [showAddModal, setShowAddModal] = React.useState(false);
+
+            // Filtered and sorted movies
+            const filteredMovies = React.useMemo(() => {
+                return movies
+                    .filter(movie => {
+                        const matchesTitle = movie.title.toLowerCase().includes(searchTerm.toLowerCase());
+                        const matchesRating = movie.rating >= minRating;
+                        return matchesTitle && matchesRating;
+                    })
+                    .sort((a, b) => b.rating - a.rating);
+            }, [movies, searchTerm, minRating]);
+
+            const handleAddMovie = (newMovie) => {
+                setMovies(prevMovies => [newMovie, ...prevMovies]);
+            };
+
+            return e('div', { className: 'min-h-screen bg-slate-950' },
+                
+                // NAV BAR
+                e('nav', { 
+                    className: 'sticky top-0 z-50 border-b border-white/10 bg-slate-950/90 backdrop-blur-xl' 
+                },
+                    e('div', { className: 'max-w-screen-2xl mx-auto px-8 h-20 flex items-center justify-between' },
+                        e('div', { className: 'flex items-center gap-x-4' },
+                            e('div', { 
+                                className: 'flex items-center justify-center w-11 h-11 bg-gradient-to-br from-blue-500 via-indigo-500 to-violet-500 rounded-2xl shadow-inner' 
+                            },
+                                e('span', { className: 'text-white text-4xl drop-shadow-sm' }, '🎥')
+                            ),
+                            e('div', {},
+                                e('div', { className: 'font-display text-3xl font-semibold tracking-tighter' }, 'CineVault'),
+                                e('div', { className: 'text-[9px] text-white/50 -mt-1 tracking-[2px] font-mono' }, 'REACT HOOKS EDITION')
+                            )
+                        ),
+                        
+                        e('button', {
+                            onClick: () => setShowAddModal(true),
+                            className: 'group flex items-center gap-x-3 px-7 h-11 bg-white hover:bg-white text-slate-900 font-semibold text-sm rounded-3xl transition-all active:scale-[0.985] shadow-xl shadow-black/60'
+                        },
+                            e('span', { className: 'text-xl group-hover:rotate-90 transition-transform inline-block' }, '+'),
+                            e('span', { className: 'font-semibold tracking-wider' }, 'ADD MOVIE')
+                        )
+                    )
+                ),
+
+                // HERO / HEADER
+                e('div', { className: 'max-w-screen-2xl mx-auto px-8 pt-12 pb-4' },
+                    e('div', { className: 'max-w-2xl' },
+                        e('div', { className: 'inline-flex items-center gap-2 px-4 py-1 bg-white/5 rounded-3xl mb-4 text-xs tracking-[2px] font-mono text-white/70' },
+                            e('div', { className: 'w-1.5 h-1.5 bg-emerald-400 rounded-full animate-pulse' }),
+                            'PERSONAL COLLECTION'
+                        ),
+                        e('h1', { className: 'section-header text-7xl font-bold tracking-tighter leading-none mb-4' },
+                            'Your favorite',
+                            e('br', {}),
+                            'movies & shows.'
+                        ),
+                        e('p', { className: 'text-2xl text-white/70 max-w-md' }, 
+                            'Built with React Hooks. Filter, discover, and grow your vault.'
+                        )
+                    )
+                ),
+
+                // CONTENT AREA
+                e('div', { className: 'max-w-screen-2xl mx-auto px-8 pb-20' },
+                    
+                    // Filter Component
+                    e(Filter, {
+                        searchTerm: searchTerm,
+                        setSearchTerm: setSearchTerm,
+                        minRating: minRating,
+                        setMinRating: setMinRating
+                    }),
+
+                    // Stats bar
+                    e('div', { className: 'flex items-center justify-between mb-5 px-2' },
+                        e('div', { className: 'flex items-center gap-3' },
+                            e('div', { className: 'text-sm font-medium text-white/80' },
+                                `${filteredMovies.length} ${filteredMovies.length === 1 ? 'movie' : 'movies'}`
+                            ),
+                            searchTerm || minRating > 0 ? 
+                                e('div', { 
+                                    className: 'text-xs px-3 py-px bg-white/10 rounded-full text-white/60' 
+                                }, 'filtered') : null
+                        ),
+                        e('div', { className: 'text-xs text-white/50 flex items-center gap-1.5' },
+                            e('span', {}, 'Sorted by'),
+                            e('span', { className: 'font-semibold text-white/70' }, 'rating ↓')
+                        )
+                    ),
+
+                    // Movie List Component
+                    e(MovieList, { movies: filteredMovies }),
+
+                    // Empty state hint
+                    movies.length === 0 && e('div', { className: 'text-center py-10 text-white/40' }, 
+                        'Start by adding your first movie!'
+                    )
+                ),
+
+                // FOOTER
+                e('div', { className: 'border-t border-white/10 py-8' },
+                    e('div', { className: 'max-w-screen-2xl mx-auto px-8 flex flex-col md:flex-row items-center justify-between gap-y-3 text-xs text-white/40' },
+                        e('div', {}, 'React Hooks Checkpoint • Movie App'),
+                        e('div', { className: 'flex items-center gap-5' },
+                            e('span', {}, 'useState • Filtering • Dynamic UI'),
+                            e('span', { className: 'hidden md:inline' }, '•'),
+                            e('span', {}, 'Made for learning')
+                        )
+                    )
+                ),
+
+                // Add Movie Modal
+                e(AddMovieModal, {
+                    isOpen: showAddModal,
+                    onClose: () => setShowAddModal(false),
+                    onAddMovie: handleAddMovie
+                })
+            );
+        }
+
+        // Render the application
+        function render() {
+            const rootElement = document.getElementById('root');
+            const root = ReactDOM.createRoot(rootElement);
+            
+            root.render(
+                e(React.StrictMode, null,
+                    e(App)
+                )
+            );
+        }
+
+        // Initialize everything
+        window.onload = function() {
+            initTailwind();
+            render();
+            
+            // Easter egg: press "?" to focus search
+            document.addEventListener('keydown', function(ev) {
+                if (ev.key === '?' && document.activeElement.tagName === 'BODY') {
+                    ev.preventDefault();
+                    const searchInput = document.querySelector('input[placeholder="Search movies..."]');
+                    if (searchInput) searchInput.focus();
+                }
+            });
+            
+            console.log('%c[React Movie App] CineVault loaded successfully with React 18 + Hooks!', 'color:#64748b');
+        };
+    </script>
+</body>
+</html>
